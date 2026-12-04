@@ -16,7 +16,7 @@
     min-height:100vh;
   }
   .wrap{max-width:860px;margin:0 auto;padding:18px 14px 40px}
-  header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:6px 2px 14px}
+  header{display:flex;align-items:flex-start;justify-content:flex-end;gap:12px;padding:6px 2px 10px}
   .logo{font-size:26px;font-weight:800;letter-spacing:2px;line-height:1.1}
   .logo span{color:var(--acc)}
   .tag{color:var(--mut);font-size:13px;margin-top:4px}
@@ -25,8 +25,8 @@
     border-radius:12px;padding:9px 13px;font-size:15px;cursor:pointer;white-space:nowrap;
   }
   .gear:active{transform:scale(.96)}
-  .stage-wrap{background:#000;border:1px solid var(--line);border-radius:18px;padding:12px;box-shadow:0 0 60px rgba(255,255,255,.06)}
-  #stage{width:100%;height:auto;display:block;border-radius:10px}
+  .stage-wrap{background:transparent;border:none;border-radius:0;padding:0;box-shadow:none}
+  #stage{width:100%;height:auto;display:block;border-radius:0}
   .ptitle{text-align:center;font-weight:700;font-size:16px;padding:12px 2px 0;transition:opacity .8s ease}
   footer{color:var(--mut);font-size:12px;text-align:center;margin-top:26px;line-height:1.7}
   .overlay{
@@ -56,19 +56,12 @@
 <body>
 <div class="wrap">
   <header>
-    <div>
-      <div class="logo">ASCII<span>·</span>PORTRAIT</div>
-      <div class="tag">A photo, living as ASCII art.</div>
-    </div>
     <button class="gear" id="adminBtn" title="Admin panel">&#9881; Admin</button>
   </header>
 
   <div class="stage-wrap">
     <canvas id="stage"></canvas>
-    <div class="ptitle" id="portraitTitle">Loading…</div>
   </div>
-
-  <footer>Photos are converted locally in your browser — nothing is uploaded to a server.</footer>
 </div>
 
 <!-- Admin modal: one upload, nothing else -->
@@ -116,7 +109,6 @@ let blinkUntil = 0, nextBlink = performance.now() + 2500;
 const INTRO_MS = 5000;
 let introStart = performance.now();
 let lockMap = null;
-let titleTimer = null;
 
 const stage = document.getElementById("stage");
 const sctx = stage.getContext("2d");
@@ -164,7 +156,7 @@ function convertImage(img, cols, contrast) {
 }
 
 function geom() {
-  const wrapW = Math.min(stage.parentElement.clientWidth - 24, 720);
+  const wrapW = Math.min(stage.parentElement.clientWidth, 720);
   const cellW = Math.max(3, wrapW / portrait.cols);
   const fontSize = cellW * 1.75;
   return { cellW, fontSize, cellH: fontSize * 1.02 };
@@ -232,17 +224,17 @@ function loop(t) {
 }
 function showPortrait() {
   sizeStage();
-  const titleEl = document.getElementById("portraitTitle");
-  titleEl.textContent = portrait.title || "ASCII Portrait";
-  // entrance: 5s decode reveal; title fades in near the end
+  // entrance: 5s decode reveal from all 4 sides
   introStart = performance.now();
   lockMap = new Float32Array(portrait.cols * portrait.rows);
-  for (let y = 0; y < portrait.rows; y++)
-    for (let x = 0; x < portrait.cols; x++)
-      lockMap[y * portrait.cols + x] = (y / portrait.rows) * 0.72 + Math.random() * 0.28;
-  titleEl.style.opacity = 0;
-  clearTimeout(titleTimer);
-  titleTimer = setTimeout(() => { titleEl.style.opacity = 1; }, 4200);
+  for (let y = 0; y < portrait.rows; y++) {
+    for (let x = 0; x < portrait.cols; x++) {
+      // entrance from all 4 sides: edges lock first, centre last
+      const nx = x / (portrait.cols - 1), ny = y / (portrait.rows - 1);
+      const d = Math.min(nx, 1 - nx, ny, 1 - ny);   // 0 at edges, 0.5 at centre
+      lockMap[y * portrait.cols + x] = (d / 0.5) * 0.72 + Math.random() * 0.28;
+    }
+  }
   drawFrame(performance.now());
 }
 stage.addEventListener("mousemove", e => {
