@@ -20,3 +20,4 @@ One page. One portrait. Admin uploads the picture, the website shows it. The pag
 ## Notes
 - Photos are converted in the browser — nothing is uploaded to a server.
 - The portrait is rendered in the photo's original colours (like the reel) at 120 columns for finer detail, with a gentle shimmer, blinking eyes and cursor glow. On every load the picture opens with a 5-second decode animation — random characters settle into the portrait from all four sides, converging to the centre.
+- Background removal: Admin has a "Remove background" checkbox (on by default). When you upload a photo, an in-browser AI (MediaPipe selfie segmentation, loaded from CDN on first use) finds the person and cuts the background, so only the person shows. If it fails (offline, no clear person), the full photo is used instead.
