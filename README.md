@@ -19,4 +19,4 @@ One page. One portrait. Admin uploads the picture, the website shows it.
 
 ## Notes
 - Photos are converted in the browser — nothing is uploaded to a server.
-- The animation is fixed: white characters (like the reel), gentle shimmer, blinking eyes, cursor glow.
+- The portrait is rendered in the photo's original colours (like the reel) at 120 columns for finer detail, with a gentle shimmer, blinking eyes and cursor glow.
