@@ -79,6 +79,8 @@
       <h2>Upload a picture</h2>
       <p>Choose a photo — it becomes the portrait on the website. Tap twice on the preview to mark the two eyes, so it blinks like the reel.</p>
       <input type="file" id="adminFile" accept="image/*">
+      <label style="display:flex;align-items:center;gap:8px;font-size:14px;margin:0 0 10px;cursor:pointer"><input type="checkbox" id="removeBg" checked style="width:18px;height:18px;accent-color:#fff"> Remove background — only the person shows</label>
+      <p id="segStatus" class="note" style="margin:0 0 10px"></p>
       <canvas id="adminPreview"></canvas>
       <p id="eyeHint" style="margin-top:8px">Eyes marked: 0 / 2 — tap on the preview to mark them.</p>
       <input type="text" id="adminTitle" placeholder="Portrait title (e.g. Golden Hour)">
@@ -152,7 +154,70 @@ function convertImage(img, cols, contrast) {
     }
     chars.push(line);
   }
-  return { cols, rows, chars, colors, eyes: null };
+  return { cols, rows, chars, colors, mask: null, eyes: null };
+}
+
+/* ---------- background removal: MediaPipe selfie segmentation, in-browser ---------- */
+let selfieReady = null;
+function loadSelfieScript() {
+  return new Promise((resolve, reject) => {
+    if (window.SelfieSegmentation) return resolve();
+    const s = document.createElement("script");
+    s.src = "https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/selfie_segmentation.js";
+    s.crossOrigin = "anonymous";
+    s.onload = resolve;
+    s.onerror = () => reject(new Error("segmentation script failed to load"));
+    document.head.appendChild(s);
+  });
+}
+async function getSelfieSeg() {
+  if (!selfieReady) {
+    selfieReady = (async () => {
+      await loadSelfieScript();
+      const seg = new SelfieSegmentation({ locateFile: (f) => "https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/" + f });
+      seg.setOptions({ modelSelection: 1 });
+      return seg;
+    })();
+  }
+  return selfieReady;
+}
+// Returns {cols, rows, mask} — mask is 1 for person, 0 for background — at the ASCII grid size.
+async function segmentPerson(img) {
+  const seg = await getSelfieSeg();
+  const maskCanvas = await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("segmentation timeout")), 30000);
+    seg.onResults((results) => { clearTimeout(timer); resolve(results.segmentationMask); });
+    seg.send({ image: img }).catch((e) => { clearTimeout(timer); reject(e); });
+  });
+  const cols = 120;
+  const rows = Math.max(8, Math.round(cols * (img.naturalHeight / img.naturalWidth) * 0.5));
+  const cv = document.createElement("canvas");
+  cv.width = cols; cv.height = rows;
+  const cx = cv.getContext("2d", { willReadFrequently: true });
+  cx.drawImage(maskCanvas, 0, 0, cols, rows);
+  const d = cx.getImageData(0, 0, cols, rows).data;
+  const mask = [];
+  for (let i = 0; i < cols * rows; i++) mask.push(d[i * 4] > 127 ? 1 : 0);
+  const total = mask.reduce((a, b) => a + b, 0);
+  if (total < cols * rows * 0.02 || total > cols * rows * 0.98) throw new Error("no clear person found");
+  // sanity: the person should be mostly central — if the corners hold more
+  // "person" than the centre, the mask is inverted; flip it.
+  let cSum = 0, cN = 0, kSum = 0, kN = 0;
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+    const v = mask[y * cols + x], fx = x / cols, fy = y / rows;
+    if (fx > 0.3 && fx < 0.7 && fy > 0.25 && fy < 0.75) { cSum += v; cN++; }
+    if ((fx < 0.15 || fx > 0.85) && (fy < 0.15 || fy > 0.85)) { kSum += v; kN++; }
+  }
+  if (cN && kN && (cSum / cN) < (kSum / kN)) {
+    for (let i = 0; i < mask.length; i++) mask[i] = 1 - mask[i];
+  }
+  return { cols, rows, mask };
+}
+function applyMask(grid, seg) {
+  if (seg.cols !== grid.cols || seg.rows !== grid.rows) return grid;
+  const chars = grid.chars.map((line, y) =>
+    line.split("").map((ch, x) => (seg.mask[y * seg.cols + x] ? ch : " ")).join(""));
+  return { cols: grid.cols, rows: grid.rows, chars, colors: grid.colors, mask: seg.mask, eyes: grid.eyes };
 }
 
 function geom() {
@@ -178,6 +243,7 @@ function drawFrame(t) {
   for (let y = 0; y < portrait.rows; y++) {
     for (let x = 0; x < portrait.cols; x++) {
       const ci = y * portrait.cols + x;
+      if (portrait.mask && portrait.mask[ci] === 0) continue;   // background removed: show nothing
       let ch = portrait.chars[y][x];
       let lum = RAMP.indexOf(ch) / (RAMP.length - 1);
       let alpha = 0.4 + 0.6 * lum;
@@ -291,11 +357,12 @@ function drawAdminPreview() {
   apctx.clearRect(0, 0, adminPreview.width, adminPreview.height);
   for (let y = 0; y < adminGrid.rows; y++) {
     for (let x = 0; x < adminGrid.cols; x++) {
+      const ci = y * adminGrid.cols + x;
+      if (adminGrid.mask && adminGrid.mask[ci] === 0) continue;
       const ch = adminGrid.chars[y][x];
       if (ch === " ") continue;
       const lum = RAMP.indexOf(ch) / (RAMP.length - 1);
       apctx.globalAlpha = 0.4 + 0.6 * lum;
-      const ci = y * adminGrid.cols + x;
       apctx.fillStyle = (adminGrid.colors && adminGrid.colors[ci]) ? adminGrid.colors[ci] : ACCENT;
       apctx.fillText(ch, x * cellW + cellW / 2, y * cellH + cellH / 2);
     }
@@ -313,12 +380,26 @@ document.getElementById("adminFile").addEventListener("change", e => {
   const f = e.target.files[0];
   if (!f) return;
   const img = new Image();
-  img.onload = () => {
+  img.onload = async () => {
     adminGrid = convertImage(img, 120, 1.25);
     adminEyes = [];
     drawAdminPreview();
     if (!document.getElementById("adminTitle").value)
       document.getElementById("adminTitle").value = f.name.replace(/\.[^.]+$/, "");
+    const statusEl = document.getElementById("segStatus");
+    if (document.getElementById("removeBg").checked) {
+      statusEl.textContent = "Removing background… (first time loads the AI model, a few seconds)";
+      try {
+        const seg = await segmentPerson(img);
+        adminGrid = applyMask(adminGrid, seg);
+        drawAdminPreview();
+        statusEl.textContent = "Background removed — only the person shows.";
+      } catch (err) {
+        statusEl.textContent = "Background removal failed — using the full photo.";
+      }
+    } else {
+      statusEl.textContent = "";
+    }
     URL.revokeObjectURL(img.src);
   };
   img.src = URL.createObjectURL(f);
@@ -339,7 +420,7 @@ document.getElementById("saveBtn").addEventListener("click", () => {
     id: "single",
     title: document.getElementById("adminTitle").value.trim() || "ASCII Portrait",
     cols: adminGrid.cols, rows: adminGrid.rows,
-    chars: adminGrid.chars, colors: adminGrid.colors,
+    chars: adminGrid.chars, colors: adminGrid.colors, mask: adminGrid.mask || null,
     eyes: adminEyes.length === 2 ? adminEyes.slice() : null
   };
   localStorage.setItem(LS_SINGLE, JSON.stringify(portrait));
