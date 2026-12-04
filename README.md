@@ -19,4 +19,4 @@ One page. One portrait. Admin uploads the picture, the website shows it.
 
 ## Notes
 - Photos are converted in the browser — nothing is uploaded to a server.
-- The portrait is rendered in the photo's original colours (like the reel) at 120 columns for finer detail, with a gentle shimmer, blinking eyes and cursor glow.
+- The portrait is rendered in the photo's original colours (like the reel) at 120 columns for finer detail, with a gentle shimmer, blinking eyes and cursor glow. On every load the picture opens with a 5-second decode animation — random characters settle into the portrait from top to bottom, and the title fades in near the end.
