@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ASCII Portrait — Photo to Living ASCII Art</title>
+<meta name="description" content="Upload a photo and watch it become animated ASCII art. Blink, shimmer and glow — straight from your browser.">
+<style>
+  :root{
+    --bg:#04040c; --panel:#0b0b1c; --line:#22224a; --txt:#e9e9f2; --mut:#9a9ab5;
+    --acc:#39ff88; --amber:#ffb347; --red:#ff5d5d;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:radial-gradient(900px 500px at 50% -10%, #141433 0%, var(--bg) 60%);
+    color:var(--txt);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    min-height:100vh;
+  }
+  .wrap{max-width:860px;margin:0 auto;padding:18px 14px 40px}
+  header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:6px 2px 14px}
+  .logo{font-size:26px;font-weight:800;letter-spacing:2px;line-height:1.1}
+  .logo span{color:var(--acc)}
+  .tag{color:var(--mut);font-size:13px;margin-top:4px}
+  .gear{
+    background:var(--panel);color:var(--txt);border:1px solid var(--line);
+    border-radius:12px;padding:9px 13px;font-size:15px;cursor:pointer;white-space:nowrap;
+  }
+  .gear:active{transform:scale(.96)}
+  .stage-wrap{
+    background:#000;border:1px solid var(--line);border-radius:18px;
+    padding:12px;box-shadow:0 0 60px rgba(57,255,136,.07);
+  }
+  #stage{width:100%;height:auto;display:block;border-radius:10px}
+  .title-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 2px 0}
+  .ptitle{font-weight:700;font-size:16px}
+  .pcount{color:var(--mut);font-size:13px}
+  .navbtn{
+    background:var(--panel);color:var(--txt);border:1px solid var(--line);
+    border-radius:10px;padding:8px 14px;font-size:16px;cursor:pointer;
+  }
+  .navbtn:active{transform:scale(.95)}
+  .panel{
+    background:var(--panel);border:1px solid var(--line);border-radius:16px;
+    padding:16px;margin-top:14px;
+  }
+  .panel h2{margin:0 0 4px;font-size:17px}
+  .panel p{margin:0 0 12px;color:var(--mut);font-size:13px;line-height:1.5}
+  .controls{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .ctl label{display:block;font-size:12px;color:var(--mut);margin-bottom:5px}
+  .ctl input[type=range],.ctl select{
+    width:100%;accent-color:var(--acc);background:#10102a;color:var(--txt);
+    border:1px solid var(--line);border-radius:8px;padding:7px;
+  }
+  .ctl select{font-size:14px}
+  .btnrow{display:flex;flex-wrap:wrap;gap:9px;margin-top:14px}
+  .btn{
+    background:var(--acc);color:#03130a;border:none;border-radius:999px;
+    padding:11px 18px;font-size:14px;font-weight:700;cursor:pointer;
+  }
+  .btn.ghost{background:transparent;color:var(--txt);border:1px solid var(--line);font-weight:600}
+  .btn:active{transform:scale(.97)}
+  .hint{font-size:12px;color:var(--mut);margin-top:12px;line-height:1.6}
+  .gallery-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-top:12px}
+  .thumb{
+    background:#000;border:1px solid var(--line);border-radius:12px;padding:8px;
+    cursor:pointer;transition:border-color .15s;
+  }
+  .thumb:hover,.thumb.active{border-color:var(--acc)}
+  .thumb canvas{width:100%;height:auto;display:block;border-radius:6px}
+  .thumb .t{font-size:13px;font-weight:600;margin-top:7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .empty{color:var(--mut);font-size:13px;padding:10px 2px}
+  /* modal */
+  .overlay{
+    position:fixed;inset:0;background:rgba(2,2,10,.82);display:none;
+    align-items:flex-start;justify-content:center;padding:20px 12px;z-index:50;overflow-y:auto;
+  }
+  .overlay.open{display:flex}
+  .modal{
+    background:var(--panel);border:1px solid var(--line);border-radius:18px;
+    width:100%;max-width:560px;padding:20px;
+  }
+  .modal h2{margin:0 0 4px;font-size:19px}
+  .modal p{color:var(--mut);font-size:13px;line-height:1.55;margin:0 0 14px}
+  .modal input[type=text],.modal input[type=password],.modal input[type=file]{
+    width:100%;background:#10102a;color:var(--txt);border:1px solid var(--line);
+    border-radius:10px;padding:11px 12px;font-size:15px;margin-bottom:10px;
+  }
+  .modal canvas{width:100%;height:auto;display:block;background:#000;border-radius:10px;border:1px solid var(--line)}
+  .admin-list{margin-top:14px}
+  .admin-item{
+    display:flex;align-items:center;justify-content:space-between;gap:10px;
+    border:1px solid var(--line);border-radius:10px;padding:9px 12px;margin-bottom:8px;font-size:14px;
+  }
+  .del{background:transparent;color:var(--red);border:1px solid var(--red);border-radius:8px;padding:6px 11px;cursor:pointer}
+  .close-x{float:right;background:transparent;border:none;color:var(--mut);font-size:20px;cursor:pointer}
+  footer{color:var(--mut);font-size:12px;text-align:center;margin-top:26px;line-height:1.7}
+  @media (max-width:560px){ .controls{grid-template-columns:1fr} .logo{font-size:22px} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <div class="logo">ASCII<span>·</span>PORTRAIT</div>
+      <div class="tag">Photo &rarr; living ASCII art. It blinks. It shimmers. It watches your cursor.</div>
+    </div>
+    <button class="gear" id="adminBtn" title="Admin panel">&#9881; Admin</button>
+  </header>
+
+  <div class="stage-wrap">
+    <canvas id="stage"></canvas>
+    <div class="title-row">
+      <button class="navbtn" id="prevBtn" title="Previous">&#8592;</button>
+      <div style="text-align:center">
+        <div class="ptitle" id="portraitTitle">Loading…</div>
+        <div class="pcount" id="portraitCount"></div>
+      </div>
+      <button class="navbtn" id="nextBtn" title="Next">&#8594;</button>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Try your own photo</h2>
+    <p>Upload any portrait — it converts instantly in your browser. Nothing is uploaded to a server; the photo never leaves your device.</p>
+    <div class="controls">
+      <div class="ctl">
+        <label>Detail (columns): <b id="colsVal">96</b></label>
+        <input type="range" id="colsRange" min="40" max="140" value="96">
+      </div>
+      <div class="ctl">
+        <label>Contrast: <b id="conVal">1.25</b></label>
+        <input type="range" id="conRange" min="0.6" max="2.2" step="0.05" value="1.25">
+      </div>
+      <div class="ctl">
+        <label>Colour</label>
+        <select id="colorSel">
+          <option value="green">Terminal green</option>
+          <option value="amber">Amber</option>
+          <option value="white">White</option>
+          <option value="original">Original colours</option>
+        </select>
+      </div>
+      <div class="ctl">
+        <label>Animation</label>
+        <select id="animSel">
+          <option value="shimmer">Shimmer + blink</option>
+          <option value="wave">Wave + blink</option>
+          <option value="blink">Blink only</option>
+          <option value="off">Still</option>
+        </select>
+      </div>
+    </div>
+    <div class="btnrow">
+      <label class="btn" for="fileInput" style="cursor:pointer">&#128444; Upload a photo</label>
+      <input type="file" id="fileInput" accept="image/*" style="display:none">
+      <button class="btn ghost" id="pngBtn">Download PNG</button>
+      <button class="btn ghost" id="copyBtn">Copy ASCII text</button>
+      <button class="btn ghost" id="resetBtn">Back to gallery</button>
+    </div>
+    <div class="hint">Tip: front-facing portraits on a dark background look best. Move your cursor over the portrait — the characters near it light up. In the Admin panel you can save portraits to the gallery, mark the eyes so they blink, and export everything as a file.</div>
+  </div>
+
+  <div class="panel">
+    <h2>Gallery</h2>
+    <p>Portraits on this site. Tap one to view it large above.</p>
+    <div class="gallery-grid" id="galleryGrid"></div>
+    <div class="empty" id="galleryEmpty" style="display:none">No portraits yet — upload one from the Admin panel.</div>
+  </div>
+
+  <footer>
+    ASCII Portrait — photos are converted locally in your browser.<br>
+    Admin uploads are saved on your device until you export gallery.json and add it to the site.
+  </footer>
+</div>
+
+<!-- Admin modal -->
+<div class="overlay" id="adminOverlay">
+  <div class="modal">
+    <button class="close-x" id="adminClose">&times;</button>
+    <div id="pinScreen">
+      <h2>Admin panel</h2>
+      <p>Enter the admin PIN to add or remove gallery portraits. Default PIN is <b>1234</b> — change it below after you log in.</p>
+      <input type="password" id="pinInput" placeholder="PIN" inputmode="numeric">
+      <button class="btn" id="pinBtn" style="width:100%">Unlock</button>
+      <p id="pinErr" style="color:var(--red);display:none;margin-top:10px">Wrong PIN — try again.</p>
+    </div>
+    <div id="adminScreen" style="display:none">
+      <h2>Add a portrait</h2>
+      <p>Upload a photo, then tap twice on the preview to mark the two eyes — that is what makes it blink. Tick “Keep original colours” if you want colour instead of green.</p>
+      <input type="file" id="adminFile" accept="image/*">
+      <canvas id="adminPreview"></canvas>
+      <p id="eyeHint" style="margin-top:8px">Eyes marked: 0 / 2 — tap on the preview to mark them.</p>
+      <input type="text" id="adminTitle" placeholder="Portrait title (e.g. Golden Hour)">
+      <label style="display:block;font-size:14px;margin-bottom:12px">
+        <input type="checkbox" id="keepColors"> Keep original colours
+      </label>
+      <div class="btnrow" style="margin-top:0">
+        <button class="btn" id="addBtn">Add to gallery</button>
+        <button class="btn ghost" id="clearEyesBtn">Clear eyes</button>
+      </div>
+      <div class="admin-list" id="adminList"></div>
+      <h2 style="margin-top:20px">Gallery file</h2>
+      <p>Your additions live on this device only. Export gallery.json, replace the file in the website repo, and the site updates for everyone after it redeploys.</p>
+      <div class="btnrow" style="margin-top:0">
+        <button class="btn ghost" id="exportBtn">Export gallery.json</button>
+        <label class="btn ghost" for="importFile" style="cursor:pointer">Import gallery.json</label>
+        <input type="file" id="importFile" accept=".json,application/json" style="display:none">
+      </div>
+      <h2 style="margin-top:20px">Change PIN</h2>
+      <input type="password" id="newPin" placeholder="New PIN" inputmode="numeric">
+      <button class="btn ghost" id="pinChangeBtn">Save new PIN</button>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+const RAMP = " .:-=+*#%@";
+const EMBEDDED_GALLERY = [{"id": "demo-golden-hour", "title": "Golden Hour", "cols": 96, "rows": 72, "chars": ["                                                                                                ", "                                                                                                ", "                                               .  ....                                          ", "                                      ::.::.::=**##%%#++-:..   .                                ", "                                  ...:-:...:=*%%@*--:---==++=-. .                               ", "                                .-:.         ..            :=**-.                               ", "                              -.:.                            :+#*-:..                          ", "                            .::                                 .=#*-:..                        ", "                          .:.                  .                  .+*=. ..                      ", "                        .:.                   ..                    -##:.:                      ", "                     ..:=.                    :.                   . .+%+:                      ", "                      -=                     ..:::...        ...    .  :%#-.                    ", "                   ..:-                 .....::--===-::..      .        :%%-.                   ", "                   .-:              .:--==--==++***+++=--..    ...       .%%=-...               ", "                  .-:             .:=+++****########****+=:.    ..        :%#+= ..              ", "                  --              -=+****#####%#########*+=:.  ...         :%*==:               ", "               ...-              :=++**######%#%%%#%%#%%#*+=-.    .         -%*=-.              ", "               :::.             .-=++**######%##%%%%%%###*++=:.   .         .+%+-::             ", "               .::.        .    :-=++***######%%%%%%%%%%##*+=-:    .         :*%+...            ", "             =: ::              :-=++**#####%%%%%%%%%%%%%%#*+=-.              -%%- .            ", "             --:-.             .-=+***#################**+=-::..               -%#-:  .:        ", "          .. :--:               .:::--==++****##***++=-::::-===-.               +*++:.-.        ", "           :::-:                .:::::..::-=+******+=---==+++++=-.              .**+*=.         ", "           .-=:.               .-====+==-----=+*##*+===-:.......::.              =#+-.:.        ", "       .. .-:--                .:. .  ..-:----+#@%*+++--=:::=-::---:             .+#*. -:       ", "          .:-:               ..:.  :-::-+==+==+*%%****++==+++++*++=-.             .+%+--.       ", "         ..-:.               .:----===++++*++==*##***#%##***#####*+=-.             .=*=-.       ", "    .    ..::                .:=+******###*++==*##***##%%%%##%%%##**=:             :.:=:.       ", "    .:   ::.                 .-=+**###%%##*++=+*##****#%%%%%%%%%##**+:             .=.-=-. .    ", "      :-:::                  .-=+**#%%%###*+==+##%##****###%%%%%##*+=:               :=*- .     ", "       :=-. .                .-=+***####**+====*###+++***++*####**+==:             -. -**=...   ", "       :-: ..                 .-=+******+**+-::--===-+*##*+=+++++==++.             --.-===:     ", "       .=:  ..                .::-=++++=+++++===+++*#%%%##*+==+++++++              :=.=+--.     ", "        :+=. .                 :---=++====+++++*#*******+=-=+*##+**+-              =-=*=-.      ", "       .:=*+  .                 -===*##+=-:::------======+###**++*+-              :=-**-:.      ", "        :::+-                    -==-+##**=----=*+++**+**#%##*++++-               .:+*=--:      ", "       ...:=+:                    .-=-=++*++=====++=++**####**++=.                 .**==-...    ", "  ..    :-:==                       :--==+**+++*+***###%%###++=:                   .-+*==-:.    ", "   ..-...:-:.                         .::=++*####%%%%%%%%##+=-.                     :-*#+-. ..: ", "   ...--=-.  ..                        ..:-=+*#######%%%#*=::.                     ...-*#*+=-:. ", "    . :=-. ....                        .:::::-=+***++++=-::::.                      ...:=*===:  ", "..=:::.  .+*=.                         ..---:::::-------:--::.                       :: .---::-.", ".-++:..:--+*=.                          .:-==-----=====----:.                     .. ::.  :. ...", ".===+##*- .                           ...:-==+====+++=====-:.                     .  -=::  -:. .", "*++-::::.                             .:.:==++++++++++====-:.                        :-=:: ::...", ". ..                                  ..::-=+++++++++++==-:..                       .+**-- :.:: ", " .                                    .:-:-==+++++++++++=-::.                        -##+--+++. ", "   ..                                  ..-=+++++++++++++=-:::                         .:::*%@%#*", "                                          .-=+**********=--:.                  .       ..:-==-=*", "                                             ..:--===-=-:.                               :::... ", "                                           ..                                              . ...", "                                            ...........                                         ", "      .                                    .............                                      ..", "  .    ..                                   ............                                        ", "   .   ..                                   ............                                        ", "        . .                                 ...........                                        .", "        .                                   ...........                                      .. ", "         .                                  ..........                                       .  ", "                                              .......                                       .   ", "                                            .........                                      ..   ", "                                             . .... .                                      .    ", "                                             ... .. .                                     .     ", "                                             . ....                                             ", "                                             ......                                             ", "                                             ... .                                              ", "                                             ... .                                              ", "                                             ... .                                              ", "                                           .                                                    ", "                                           . .   .                                              ", "                                                                                                ", "                                           .                                                    ", "                                                                                                "], "colors": null, "eyes": [[37, 23], [58, 22]]}];
+const LS_ADDED = "ap_added_v1";
+const LS_REMOVED = "ap_removed_v1";
+const LS_PIN = "ap_pin_v1";
+
+let gallery = [];          // {id,title,cols,rows,chars,colors,eyes}
+let current = 0;
+let live = null;           // live converted photo {cols,rows,chars,colors,eyes:null,title}
+let settings = { cols: 96, contrast: 1.25, color: "green", anim: "shimmer" };
+let mouse = { x: -999, y: -999 };
+let blinkUntil = 0, nextBlink = performance.now() + 2500;
+
+const stage = document.getElementById("stage");
+const sctx = stage.getContext("2d");
+
+/* ---------- gallery loading ---------- */
+function loadGallery() {
+  let base = EMBEDDED_GALLERY.slice();
+  const added = JSON.parse(localStorage.getItem(LS_ADDED) || "[]");
+  const removed = JSON.parse(localStorage.getItem(LS_REMOVED) || "[]");
+  gallery = base.concat(added).filter(p => !removed.includes(p.id));
+  const seen = new Set();
+  gallery = gallery.filter(p => { if (seen.has(p.id)) return false; seen.add(p.id); return true; });
+  // If a gallery.json is committed in the repo, prefer it as the base.
+  fetch("gallery.json").then(r => r.ok ? r.json() : null).then(data => {
+    if (Array.isArray(data) && data.length) {
+      const ids = new Set(data.map(p => p.id));
+      const extra = gallery.filter(p => !ids.has(p.id) && !removed.includes(p.id));
+      gallery = data.concat(extra).filter(p => !removed.includes(p.id));
+      renderGallery(); showPortrait(0);
+    }
+  }).catch(() => {});
+  renderGallery(); showPortrait(0);
+}
+function saveAdded() {
+  const baseIds = new Set(EMBEDDED_GALLERY.map(p => p.id));
+  const added = gallery.filter(p => !baseIds.has(p.id));
+  localStorage.setItem(LS_ADDED, JSON.stringify(added));
+}
+function saveRemoved() {
+  const removed = JSON.parse(localStorage.getItem(LS_REMOVED) || "[]");
+  localStorage.setItem(LS_REMOVED, JSON.stringify(removed));
+}
+
+/* ---------- photo -> ASCII ---------- */
+function convertImage(img, cols, contrast) {
+  const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+  const rows = Math.max(8, Math.round(cols * (h / w) * 0.5));
+  const cv = document.createElement("canvas");
+  cv.width = cols; cv.height = rows;
+  const cx = cv.getContext("2d", { willReadFrequently: true });
+  cx.drawImage(img, 0, 0, cols, rows);
+  const d = cx.getImageData(0, 0, cols, rows).data;
+  const chars = [], colors = [];
+  for (let y = 0; y < rows; y++) {
+    let line = "";
+    for (let x = 0; x < cols; x++) {
+      const i = (y * cols + x) * 4;
+      const r = d[i], g = d[i + 1], b = d[i + 2];
+      let lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+      lum = Math.min(1, Math.max(0, (lum - 0.5) * contrast + 0.5));
+      const idx = Math.min(RAMP.length - 1, Math.floor(lum * RAMP.length));
+      line += RAMP[idx];
+      colors.push([r, g, b]);
+    }
+    chars.push(line);
+  }
+  return { cols, rows, chars, colors, eyes: null };
+}
+
+/* ---------- rendering ---------- */
+function colorFor(mode) {
+  return { green: "#39ff88", amber: "#ffb347", white: "#f2f2f2" }[mode] || "#39ff88";
+}
+function cellGeom(p) {
+  const wrapW = Math.min(stage.parentElement.clientWidth - 24, 720);
+  const cellW = Math.max(3, wrapW / p.cols);
+  const fontSize = cellW * 1.75;
+  const cellH = fontSize * 1.02;
+  return { cellW, fontSize, cellH };
+}
+function sizeStage(p) {
+  const g = cellGeom(p);
+  stage.width = Math.round(p.cols * g.cellW);
+  stage.height = Math.round(p.rows * g.cellH);
+}
+function drawPortrait(ctx, p, mode, t, cw, ch, fontSize, opts) {
+  const base = colorFor(mode);
+  const blink = opts.blink && p.eyes && t < blinkUntil;
+  const shimmer = opts.anim === "shimmer" || opts.anim === "wave";
+  ctx.font = fontSize + "px monospace";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  for (let y = 0; y < p.rows; y++) {
+    for (let x = 0; x < p.cols; x++) {
+      let ch = p.chars[y][x];
+      if (ch === " ") continue;
+      let lum = RAMP.indexOf(ch) / (RAMP.length - 1);
+      // blink: cells near an eye collapse to a dash
+      if (blink) {
+        for (const e of p.eyes) {
+          const dx = (x - e[0]) / 2.6, dy = (y - e[1]) / 1.3;
+          if (dx * dx + dy * dy < 1) { ch = "-"; lum = 0.25; }
+        }
+      }
+      // shimmer: a few cells flicker to a neighbour character
+      if (shimmer && Math.random() < 0.015) {
+        const i = Math.max(0, Math.min(RAMP.length - 1, RAMP.indexOf(ch) + (Math.random() < 0.5 ? -1 : 1)));
+        ch = RAMP[i];
+      }
+      // wave: gentle travelling brightness ripple
+      if (opts.anim === "wave") lum = Math.min(1, Math.max(0.05, lum + 0.12 * Math.sin(x * 0.25 + t / 350)));
+      // cursor glow
+      if (opts.mouse) {
+        const mx = (opts.mouse.x - x * cw) / (cw * 7), my = (opts.mouse.y - y * ch) / (ch * 7);
+        const d2 = mx * mx + my * my;
+        if (d2 < 1) lum = Math.min(1, lum + (1 - d2) * 0.55);
+      }
+      const px = x * cw + cw / 2, py = y * ch + ch / 2;
+      if (mode === "original" && p.colors) {
+        const c = p.colors[y * p.cols + x];
+        const f = 0.35 + 0.65 * lum;
+        ctx.fillStyle = `rgb(${Math.round(c[0] * f)},${Math.round(c[1] * f)},${Math.round(c[2] * f)})`;
+      } else {
+        ctx.globalAlpha = 0.25 + 0.75 * lum;
+        ctx.fillStyle = base;
+      }
+      ctx.fillText(ch, px, py);
+      ctx.globalAlpha = 1;
+    }
+  }
+}
+function currentPortrait() { return live || gallery[current]; }
+function frame(t) {
+  const p = currentPortrait();
+  if (p) {
+    if (t > nextBlink) { blinkUntil = t + 170; nextBlink = t + 2600 + Math.random() * 2600; }
+    const g = cellGeom(p);
+    if (stage.width !== Math.round(p.cols * g.cellW)) sizeStage(p);
+    sctx.clearRect(0, 0, stage.width, stage.height);
+    drawPortrait(sctx, p, settings.color, t, g.cellW, g.cellH, g.fontSize, {
+      anim: settings.anim === "off" ? "none" : settings.anim,
+      blink: settings.anim !== "off",
+      mouse: mouse.x >= 0 ? { x: mouse.x, y: mouse.y } : null
+    });
+  }
+  requestAnimationFrame(frame);
+}
+stage.addEventListener("mousemove", e => {
+  const r = stage.getBoundingClientRect();
+  mouse.x = (e.clientX - r.left) * (stage.width / r.width);
+  mouse.y = (e.clientY - r.top) * (stage.height / r.height);
+});
+stage.addEventListener("mouseleave", () => { mouse.x = -999; mouse.y = -999; });
+
+function showPortrait(i) {
+  if (!gallery.length) {
+    document.getElementById("portraitTitle").textContent = "No portraits yet";
+    document.getElementById("portraitCount").textContent = "";
+    return;
+  }
+  current = ((i % gallery.length) + gallery.length) % gallery.length;
+  live = null;
+  const p = gallery[current];
+  sizeStage(p);
+  document.getElementById("portraitTitle").textContent = p.title;
+  document.getElementById("portraitCount").textContent = (current + 1) + " / " + gallery.length;
+  document.querySelectorAll(".thumb").forEach((el, idx) => el.classList.toggle("active", idx === current));
+}
+function renderGallery() {
+  const grid = document.getElementById("galleryGrid");
+  grid.innerHTML = "";
+  document.getElementById("galleryEmpty").style.display = gallery.length ? "none" : "block";
+  gallery.forEach((p, i) => {
+    const d = document.createElement("div");
+    d.className = "thumb" + (i === current ? " active" : "");
+    const cv = document.createElement("canvas");
+    const thumbCols = 48;
+    const scale = thumbCols / p.cols;
+    const rows = Math.max(4, Math.round(p.rows * scale));
+    cv.width = thumbCols * 7; cv.height = rows * 12;
+    const cx = cv.getContext("2d");
+    cx.font = "12px monospace"; cx.textAlign = "center"; cx.textBaseline = "middle";
+    cx.fillStyle = "#39ff88";
+    for (let y = 0; y < p.rows; y++) {
+      for (let x = 0; x < p.cols; x++) {
+        const ch = p.chars[y][x];
+        if (ch === " ") continue;
+        const sx = Math.floor(x * scale), sy = Math.floor(y * scale);
+        cx.globalAlpha = 0.3 + 0.7 * (RAMP.indexOf(ch) / (RAMP.length - 1));
+        cx.fillText(ch, sx * 7 + 3.5, sy * 12 + 6);
+      }
+    }
+    cx.globalAlpha = 1;
+    const t = document.createElement("div");
+    t.className = "t"; t.textContent = p.title;
+    d.appendChild(cv); d.appendChild(t);
+    d.addEventListener("click", () => showPortrait(i));
+    grid.appendChild(d);
+  });
+}
+document.getElementById("prevBtn").addEventListener("click", () => showPortrait(current - 1));
+document.getElementById("nextBtn").addEventListener("click", () => showPortrait(current + 1));
+
+/* ---------- try-your-own-photo ---------- */
+document.getElementById("fileInput").addEventListener("change", e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  const img = new Image();
+  img.onload = () => {
+    live = convertImage(img, settings.cols, settings.contrast);
+    live.title = f.name.replace(/\.[^.]+$/, "");
+    sizeStage(live);
+    document.getElementById("portraitTitle").textContent = live.title + " — your photo (preview)";
+    document.getElementById("portraitCount").textContent = "not in gallery yet — add it from Admin";
+    URL.revokeObjectURL(img.src);
+  };
+  img.src = URL.createObjectURL(f);
+});
+document.getElementById("colsRange").addEventListener("input", e => {
+  settings.cols = +e.target.value;
+  document.getElementById("colsVal").textContent = settings.cols;
+  if (live) { /* re-convert needs the image; simplest: keep preview until next upload */ }
+});
+document.getElementById("conRange").addEventListener("input", e => {
+  settings.contrast = +e.target.value;
+  document.getElementById("conVal").textContent = settings.contrast.toFixed(2);
+});
+document.getElementById("colorSel").addEventListener("change", e => { settings.color = e.target.value; });
+document.getElementById("animSel").addEventListener("change", e => { settings.anim = e.target.value; });
+document.getElementById("resetBtn").addEventListener("click", () => showPortrait(current));
+document.getElementById("pngBtn").addEventListener("click", () => {
+  const p = currentPortrait();
+  if (!p) return;
+  const a = document.createElement("a");
+  a.download = (p.title || "ascii-portrait").replace(/\s+/g, "-").toLowerCase() + ".png";
+  a.href = stage.toDataURL("image/png");
+  a.click();
+});
+document.getElementById("copyBtn").addEventListener("click", async () => {
+  const p = currentPortrait();
+  if (!p) return;
+  try {
+    await navigator.clipboard.writeText(p.chars.join("\n"));
+    const b = document.getElementById("copyBtn");
+    b.textContent = "Copied!";
+    setTimeout(() => b.textContent = "Copy ASCII text", 1500);
+  } catch (_) { alert("Copy failed — your browser blocked clipboard access."); }
+});
+
+/* ---------- admin ---------- */
+const overlay = document.getElementById("adminOverlay");
+let adminImg = null, adminGrid = null, adminEyes = [];
+function openAdmin() {
+  overlay.classList.add("open");
+  document.getElementById("pinScreen").style.display = "block";
+  document.getElementById("adminScreen").style.display = "none";
+  document.getElementById("pinErr").style.display = "none";
+  document.getElementById("pinInput").value = "";
+  document.getElementById("pinInput").focus();
+}
+function closeAdmin() { overlay.classList.remove("open"); }
+document.getElementById("adminBtn").addEventListener("click", openAdmin);
+document.getElementById("adminClose").addEventListener("click", closeAdmin);
+overlay.addEventListener("click", e => { if (e.target === overlay) closeAdmin(); });
+function checkPin() {
+  const saved = localStorage.getItem(LS_PIN) || "1234";
+  if (document.getElementById("pinInput").value === saved) {
+    document.getElementById("pinScreen").style.display = "none";
+    document.getElementById("adminScreen").style.display = "block";
+    renderAdminList();
+  } else {
+    document.getElementById("pinErr").style.display = "block";
+  }
+}
+document.getElementById("pinBtn").addEventListener("click", checkPin);
+document.getElementById("pinInput").addEventListener("keydown", e => { if (e.key === "Enter") checkPin(); });
+document.getElementById("pinChangeBtn").addEventListener("click", () => {
+  const v = document.getElementById("newPin").value.trim();
+  if (v.length < 4) { alert("PIN must be at least 4 characters."); return; }
+  localStorage.setItem(LS_PIN, v);
+  document.getElementById("newPin").value = "";
+  alert("PIN changed.");
+});
+const adminPreview = document.getElementById("adminPreview");
+const apctx = adminPreview.getContext("2d");
+function drawAdminPreview() {
+  if (!adminGrid) { apctx.clearRect(0, 0, adminPreview.width, adminPreview.height); return; }
+  const g = (() => {
+    const wrapW = Math.min(adminPreview.parentElement.clientWidth - 40, 520);
+    const cellW = Math.max(3, wrapW / adminGrid.cols);
+    return { cellW, fontSize: cellW * 1.75, cellH: cellW * 1.75 * 1.02 };
+  })();
+  adminPreview.width = Math.round(adminGrid.cols * g.cellW);
+  adminPreview.height = Math.round(adminGrid.rows * g.cellH);
+  apctx.clearRect(0, 0, adminPreview.width, adminPreview.height);
+  drawPortrait(apctx, adminGrid, document.getElementById("keepColors").checked ? "original" : "green",
+    performance.now(), g.cellW, g.cellH, g.fontSize, { anim: "none", blink: false, mouse: null });
+  // eye markers
+  apctx.fillStyle = "#ff5d5d";
+  for (const e of adminEyes) {
+    apctx.beginPath();
+    apctx.arc(e[0] * g.cellW + g.cellW / 2, e[1] * g.cellH + g.cellH / 2, 6, 0, Math.PI * 2);
+    apctx.fill();
+  }
+  document.getElementById("eyeHint").textContent =
+    "Eyes marked: " + adminEyes.length + " / 2 — tap on the preview to mark them.";
+}
+document.getElementById("adminFile").addEventListener("change", e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  const img = new Image();
+  img.onload = () => {
+    adminImg = img;
+    adminGrid = convertImage(img, settings.cols, settings.contrast);
+    adminEyes = [];
+    drawAdminPreview();
+    if (!document.getElementById("adminTitle").value)
+      document.getElementById("adminTitle").value = f.name.replace(/\.[^.]+$/, "");
+    URL.revokeObjectURL(img.src);
+  };
+  img.src = URL.createObjectURL(f);
+});
+adminPreview.addEventListener("click", e => {
+  if (!adminGrid || adminEyes.length >= 2) return;
+  const r = adminPreview.getBoundingClientRect();
+  const gx = Math.floor((e.clientX - r.left) / r.width * adminGrid.cols);
+  const gy = Math.floor((e.clientY - r.top) / r.height * adminGrid.rows);
+  adminEyes.push([gx, gy]);
+  drawAdminPreview();
+});
+document.getElementById("clearEyesBtn").addEventListener("click", () => { adminEyes = []; drawAdminPreview(); });
+document.getElementById("keepColors").addEventListener("change", drawAdminPreview);
+document.getElementById("addBtn").addEventListener("click", () => {
+  if (!adminGrid) { alert("Upload a photo first."); return; }
+  const title = document.getElementById("adminTitle").value.trim() || "Untitled";
+  const keep = document.getElementById("keepColors").checked;
+  const item = {
+    id: "u" + Date.now().toString(36),
+    title,
+    cols: adminGrid.cols, rows: adminGrid.rows,
+    chars: adminGrid.chars,
+    colors: keep ? adminGrid.colors : null,
+    eyes: adminEyes.length === 2 ? adminEyes.slice() : null
+  };
+  gallery.push(item);
+  saveAdded();
+  renderGallery(); renderAdminList();
+  showPortrait(gallery.length - 1);
+  adminGrid = null; adminEyes = []; adminImg = null;
+  document.getElementById("adminTitle").value = "";
+  document.getElementById("adminFile").value = "";
+  drawAdminPreview();
+  alert("Added to the gallery on this device. Export gallery.json to publish it for everyone.");
+});
+function renderAdminList() {
+  const list = document.getElementById("adminList");
+  list.innerHTML = "";
+  gallery.forEach(p => {
+    const row = document.createElement("div");
+    row.className = "admin-item";
+    const name = document.createElement("span");
+    name.textContent = p.title;
+    const del = document.createElement("button");
+    del.className = "del"; del.textContent = "Delete";
+    del.addEventListener("click", () => {
+      if (!confirm("Delete '" + p.title + "' from the gallery?")) return;
+      gallery = gallery.filter(g => g.id !== p.id);
+      const removed = JSON.parse(localStorage.getItem(LS_REMOVED) || "[]");
+      if (!removed.includes(p.id)) removed.push(p.id);
+      localStorage.setItem(LS_REMOVED, JSON.stringify(removed));
+      saveAdded(); renderGallery(); renderAdminList();
+      showPortrait(Math.min(current, Math.max(0, gallery.length - 1)));
+    });
+    row.appendChild(name); row.appendChild(del);
+    list.appendChild(row);
+  });
+}
+document.getElementById("exportBtn").addEventListener("click", () => {
+  const blob = new Blob([JSON.stringify(gallery, null, 1)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "gallery.json";
+  a.click();
+  URL.revokeObjectURL(a.href);
+});
+document.getElementById("importFile").addEventListener("change", e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  const rd = new FileReader();
+  rd.onload = () => {
+    try {
+      const data = JSON.parse(rd.result);
+      if (!Array.isArray(data)) throw new Error("not an array");
+      const ids = new Set(gallery.map(p => p.id));
+      let addedN = 0;
+      for (const p of data) {
+        if (p && p.id && p.chars && !ids.has(p.id)) { gallery.push(p); ids.add(p.id); addedN++; }
+      }
+      saveAdded(); renderGallery(); renderAdminList(); showPortrait(0);
+      alert("Imported " + addedN + " portrait(s).");
+    } catch (_) { alert("That file is not a valid gallery.json."); }
+  };
+  rd.readAsText(f);
+});
+
+/* ---------- init ---------- */
+if (window.innerWidth < 480) { settings.cols = 72; document.getElementById("colsRange").value = 72; document.getElementById("colsVal").textContent = 72; }
+loadGallery();
+requestAnimationFrame(frame);
+window.addEventListener("resize", () => { const p = currentPortrait(); if (p) sizeStage(p); });
+</script>
+</body>
+</html>
